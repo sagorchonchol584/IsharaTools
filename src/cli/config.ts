@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { generateAccessToken, hashSecret } from '../server/auth.js';
 import { resolveBindHost } from '../server/network-guard.js';
 
-export interface LanTermConfig {
+export interface IsharaToolsConfig {
   lanMode: boolean;
   host: string;
   port: number;
@@ -27,39 +27,39 @@ export interface InitConfigOptions {
   secret?: string;
 }
 
-export function getLanTermHome(overrideHome?: string): string {
+export function getIsharaToolsHome(overrideHome?: string): string {
   return path.resolve(
-    overrideHome ?? process.env.LANTERM_HOME ?? path.join(os.homedir(), '.lanterm')
+    overrideHome ?? process.env.ISHARATOOLS_HOME ?? path.join(os.homedir(), '.isharatools')
   );
 }
 
 export function getConfigPath(homeDir?: string): string {
-  return path.join(getLanTermHome(homeDir), 'config.json');
+  return path.join(getIsharaToolsHome(homeDir), 'config.json');
 }
 
 export function getPidFilePath(homeDir?: string): string {
-  return path.join(getLanTermHome(homeDir), 'lanterm.pid');
+  return path.join(getIsharaToolsHome(homeDir), 'isharatools.pid');
 }
 
 export function getMetadataPath(homeDir?: string): string {
-  return path.join(getLanTermHome(homeDir), 'sessions.json');
+  return path.join(getIsharaToolsHome(homeDir), 'sessions.json');
 }
 
 export function getLogFilePath(homeDir?: string): string {
-  return path.join(getLanTermHome(homeDir), 'lanterm-server.log');
+  return path.join(getIsharaToolsHome(homeDir), 'isharatools-server.log');
 }
 
-export function loadConfig(homeDir?: string): LanTermConfig | null {
+export function loadConfig(homeDir?: string): IsharaToolsConfig | null {
   const cfgPath = getConfigPath(homeDir);
   if (!fs.existsSync(cfgPath)) {
     return null;
   }
   const raw = fs.readFileSync(cfgPath, 'utf8');
-  return JSON.parse(raw) as LanTermConfig;
+  return JSON.parse(raw) as IsharaToolsConfig;
 }
 
-export function saveConfig(config: LanTermConfig, homeDir?: string): string {
-  const home = getLanTermHome(homeDir);
+export function saveConfig(config: IsharaToolsConfig, homeDir?: string): string {
+  const home = getIsharaToolsHome(homeDir);
   fs.mkdirSync(home, { recursive: true });
   const cfgPath = getConfigPath(home);
   fs.writeFileSync(cfgPath, JSON.stringify(config, null, 2), { encoding: 'utf8', mode: 0o600 });
@@ -68,7 +68,7 @@ export function saveConfig(config: LanTermConfig, homeDir?: string): string {
 
 export function initConfig(options: InitConfigOptions = {}): {
   configPath: string;
-  config: LanTermConfig;
+  config: IsharaToolsConfig;
   generatedToken?: string;
 } {
   const lanMode = options.lanMode ?? false;
@@ -86,7 +86,7 @@ export function initConfig(options: InitConfigOptions = {}): {
     secretToHash = generatedToken;
   }
 
-  const config: LanTermConfig = {
+  const config: IsharaToolsConfig = {
     lanMode,
     host,
     port,
@@ -101,7 +101,7 @@ export function initConfig(options: InitConfigOptions = {}): {
   return { configPath, config, generatedToken };
 }
 
-export function sanitizeConfigForDisplay(config: LanTermConfig): Record<string, unknown> {
+export function sanitizeConfigForDisplay(config: IsharaToolsConfig): Record<string, unknown> {
   return {
     lanMode: config.lanMode,
     host: config.host,

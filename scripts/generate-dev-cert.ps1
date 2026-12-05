@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Generates a local CA and SAN-enabled server certificate for LANTerm LAN mode (HTTPS/WSS).
+  Generates a local CA and SAN-enabled server certificate for IsharaTools LAN mode (HTTPS/WSS).
 .EXAMPLE
   .\scripts\generate-dev-cert.ps1 -LanIp 192.168.1.50
 #>
@@ -26,17 +26,17 @@ if (-not $openssl) {
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-$caKey = Join-Path $OutDir "lanterm-ca.key"
-$caCert = Join-Path $OutDir "lanterm-ca.crt"
-$srvKey = Join-Path $OutDir "lanterm-server.key"
-$srvCsr = Join-Path $OutDir "lanterm-server.csr"
-$srvCert = Join-Path $OutDir "lanterm-server.crt"
-$extFile = Join-Path $OutDir "lanterm-ext.cnf"
+$caKey = Join-Path $OutDir "isharatools-ca.key"
+$caCert = Join-Path $OutDir "isharatools-ca.crt"
+$srvKey = Join-Path $OutDir "isharatools-server.key"
+$srvCsr = Join-Path $OutDir "isharatools-server.csr"
+$srvCert = Join-Path $OutDir "isharatools-server.crt"
+$extFile = Join-Path $OutDir "isharatools-ext.cnf"
 
 if (-not (Test-Path $caKey) -or -not (Test-Path $caCert)) {
   & $openssl genrsa -out $caKey 2048
   & $openssl req -x509 -new -nodes -key $caKey -sha256 -days ($Days * 2) `
-    -subj "/CN=LANTerm Local Dev CA" -out $caCert
+    -subj "/CN=IsharaTools Local Dev CA" -out $caCert
 }
 
 @"
@@ -52,13 +52,13 @@ DNS.1 = localhost
 "@ | Set-Content -Path $extFile -Encoding ASCII
 
 & $openssl genrsa -out $srvKey 2048
-& $openssl req -new -key $srvKey -subj "/CN=LANTerm ($LanIp)" -out $srvCsr
+& $openssl req -new -key $srvKey -subj "/CN=IsharaTools ($LanIp)" -out $srvCsr
 & $openssl x509 -req -in $srvCsr -CA $caCert -CAkey $caKey -CAcreateserial `
   -out $srvCert -days $Days -sha256 -extfile $extFile
 
 Remove-Item -Force -ErrorAction SilentlyContinue $srvCsr, $extFile
 
-Write-Host "Generated LANTerm TLS certificates in $OutDir:"
+Write-Host "Generated IsharaTools TLS certificates in $OutDir:"
 Write-Host "  CA Cert (install/trust on Android Chrome): $caCert"
 Write-Host "  Server Cert: $srvCert"
 Write-Host "  Server Key : $srvKey"

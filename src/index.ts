@@ -27,11 +27,11 @@ export {
 
 export { AuthRateLimiter, generateAccessToken, hashSecret, verifySecret } from './server/auth.js';
 export {
-  LanTermServer,
-  type LanTermServerOptions,
-  type LanTermServerStartResult,
+  IsharaToolsServer,
+  type IsharaToolsServerOptions,
+  type IsharaToolsServerStartResult,
   type TlsCredentials,
-} from './server/lanterm-server.js';
+} from './server/isharatools-server.js';
 export { RedactingLogger, type Logger, type LogLevel } from './server/logger.js';
 export {
   NetworkBindingError,

@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import QRCode from 'qrcode';
 import {
   getConfigPath,
-  getLanTermHome,
+  getIsharaToolsHome,
   getLogFilePath,
   getMetadataPath,
   getPidFilePath,
@@ -24,7 +24,7 @@ import {
   stopBackgroundServer,
 } from '../cli/pid-manager.js';
 import { generateAccessToken, hashSecret } from '../server/auth.js';
-import { LanTermServer } from '../server/lanterm-server.js';
+import { IsharaToolsServer } from '../server/isharatools-server.js';
 import { listPrivateLanInterfaces, resolveBindHost } from '../server/network-guard.js';
 import { SessionManager } from '../session-manager.js';
 
@@ -39,15 +39,15 @@ function getPackageVersion(): string {
 }
 
 function printHelp(): void {
-  console.log(`LANTerm v${getPackageVersion()} — Self-hosted LAN Terminal for Windows 11
+  console.log(`IsharaTools v${getPackageVersion()} — Self-hosted LAN Terminal for Windows 11
 
 Usage:
-  lanterm <command> [options]
+  isharatools <command> [options]
 
 Commands:
   init        Initialize configuration and generate a hashed access token
-  start       Start the LANTerm server (foreground by default)
-  stop        Stop a background LANTerm server safely
+  start       Start the IsharaTools server (foreground by default)
+  stop        Stop a background IsharaTools server safely
   status      Show server running status and health
   sessions    List persisted session metadata
   config      View or update configuration (secrets redacted)
@@ -133,7 +133,7 @@ async function fetchHealth(
 async function printQrUrl(url: string): Promise<void> {
   // Security guarantee: QR code contains ONLY the base URL, never a token or password.
   const qr = await QRCode.toString(url, { type: 'terminal', small: true });
-  console.log('\nScan QR code to open LANTerm (enter your access token manually):');
+  console.log('\nScan QR code to open IsharaTools (enter your access token manually):');
   console.log(qr);
 }
 
@@ -154,11 +154,11 @@ async function handleInit(flags: Record<string, string | boolean>): Promise<void
     secret,
   });
 
-  console.log(`[LANTerm] Initialized config at: ${configPath}`);
-  console.log(`[LANTerm] Mode: ${config.lanMode ? 'LAN (HTTPS/WSS)' : 'Localhost (127.0.0.1)'}`);
-  console.log(`[LANTerm] Bind: ${config.host}:${config.port}`);
+  console.log(`[IsharaTools] Initialized config at: ${configPath}`);
+  console.log(`[IsharaTools] Mode: ${config.lanMode ? 'LAN (HTTPS/WSS)' : 'Localhost (127.0.0.1)'}`);
+  console.log(`[IsharaTools] Bind: ${config.host}:${config.port}`);
   if (generatedToken) {
-    console.log(`[LANTerm] Access Token (save now; only scrypt hash is stored): ${generatedToken}`);
+    console.log(`[IsharaTools] Access Token (save now; only scrypt hash is stored): ${generatedToken}`);
   }
 }
 
@@ -171,7 +171,7 @@ async function handleConfig(flags: Record<string, string | boolean>): Promise<vo
 
   const existing = loadConfig();
   if (!existing) {
-    console.error('[LANTerm] Not initialized. Run "lanterm init" first.');
+    console.error('[IsharaTools] Not initialized. Run "isharatools init" first.');
     process.exitCode = 1;
     return;
   }
@@ -212,13 +212,13 @@ async function handleConfig(flags: Record<string, string | boolean>): Promise<vo
     const newToken = generateAccessToken(32);
     existing.tokenHash = hashSecret(newToken);
     updated = true;
-    console.log(`[LANTerm] Rotated Access Token (save now): ${newToken}`);
+    console.log(`[IsharaTools] Rotated Access Token (save now): ${newToken}`);
   }
 
   if (updated) {
     existing.updatedAt = new Date().toISOString();
     saveConfig(existing);
-    console.log(`[LANTerm] Updated config at: ${getConfigPath()}`);
+    console.log(`[IsharaTools] Updated config at: ${getConfigPath()}`);
   }
 
   console.log(JSON.stringify(sanitizeConfigForDisplay(existing), null, 2));
@@ -239,10 +239,10 @@ async function handleStart(flags: Record<string, string | boolean>): Promise<voi
   if (flags.background && !flags.foregroundChild) {
     const existing = readPidFile(pidFilePath);
     if (existing && isProcessAlive(existing.pid)) {
-      throw new Error(`LANTerm is already running in background (PID: ${existing.pid}).`);
+      throw new Error(`IsharaTools is already running in background (PID: ${existing.pid}).`);
     }
 
-    const home = getLanTermHome();
+    const home = getIsharaToolsHome();
     fs.mkdirSync(home, { recursive: true });
     const logFd = fs.openSync(getLogFilePath(), 'a');
 
@@ -272,8 +272,8 @@ async function handleStart(flags: Record<string, string | boolean>): Promise<voi
         if (health) {
           ready = true;
           const url = `${protocol}://${rec.host}:${rec.port}/`;
-          console.log(`[LANTerm] Started in background (PID: ${rec.pid})`);
-          console.log(`[LANTerm] URL: ${url}`);
+          console.log(`[IsharaTools] Started in background (PID: ${rec.pid})`);
+          console.log(`[IsharaTools] URL: ${url}`);
           if (flags.qr) await printQrUrl(url);
           break;
         }
@@ -309,7 +309,7 @@ async function handleStart(flags: Record<string, string | boolean>): Promise<voi
     rows: 30,
   });
 
-  const server = new LanTermServer({
+  const server = new IsharaToolsServer({
     sessionManager,
     lanMode,
     host,
@@ -326,15 +326,15 @@ async function handleStart(flags: Record<string, string | boolean>): Promise<voi
     port: info.port,
     protocol: info.protocol,
     startedAt: new Date().toISOString(),
-    app: 'lanterm',
+    app: 'isharatools',
   });
 
   const url = `${info.protocol}://${info.host}:${info.port}/`;
-  console.log(`[LANTerm] Listening on ${url}`);
-  console.log(`[LANTerm] WebSocket: ${info.wsProtocol}://${info.host}:${info.port}${info.wsPath}`);
-  console.log(`[LANTerm] Initial PowerShell session: ${initialSession.id} (PID: ${initialSession.pid})`);
+  console.log(`[IsharaTools] Listening on ${url}`);
+  console.log(`[IsharaTools] WebSocket: ${info.wsProtocol}://${info.host}:${info.port}${info.wsPath}`);
+  console.log(`[IsharaTools] Initial PowerShell session: ${initialSession.id} (PID: ${initialSession.pid})`);
   if (info.generatedToken) {
-    console.log(`[LANTerm] One-time Access Token: ${info.generatedToken}`);
+    console.log(`[IsharaTools] One-time Access Token: ${info.generatedToken}`);
   }
   if (flags.qr && !flags.foregroundChild) {
     await printQrUrl(url);
@@ -357,16 +357,16 @@ async function handleStart(flags: Record<string, string | boolean>): Promise<voi
 async function handleStop(): Promise<void> {
   const result = await stopBackgroundServer(getPidFilePath());
   if (result.stopped) {
-    console.log(`[LANTerm] Stopped server (PID: ${result.pid}).`);
+    console.log(`[IsharaTools] Stopped server (PID: ${result.pid}).`);
   } else {
-    console.log(`[LANTerm] ${result.reason}`);
+    console.log(`[IsharaTools] ${result.reason}`);
   }
 }
 
 async function handleStatus(): Promise<void> {
   const pidRecord = readPidFile(getPidFilePath());
   if (!pidRecord || !isProcessAlive(pidRecord.pid)) {
-    console.log('[LANTerm] Status: stopped');
+    console.log('[IsharaTools] Status: stopped');
     return;
   }
 
@@ -437,6 +437,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  console.error('[LANTerm] Error:', err instanceof Error ? err.message : err);
+  console.error('[IsharaTools] Error:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

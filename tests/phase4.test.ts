@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { WebSocket } from 'ws';
 import {
-  LanTermServer,
+  IsharaToolsServer,
   PROTOCOL_VERSION,
   RedactingLogger,
   SessionManager,
@@ -92,7 +92,7 @@ async function connectAndAuth(
 }
 
 describe('Phase 4: Persistent Sessions, Scrollback, Authorization, and Interactive Agent', () => {
-  const servers: LanTermServer[] = [];
+  const servers: IsharaToolsServer[] = [];
   const tempDirs: string[] = [];
 
   afterEach(async () => {
@@ -107,7 +107,7 @@ describe('Phase 4: Persistent Sessions, Scrollback, Authorization, and Interacti
   });
 
   it('keeps an interactive AI agent session alive across disconnect, restores history, and preserves approval prompts', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lanterm-p4-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'isharatools-p4-'));
     tempDirs.push(tmpDir);
 
     // Simulated interactive agent launched inside managed PowerShell PTY
@@ -137,7 +137,7 @@ describe('Phase 4: Persistent Sessions, Scrollback, Authorization, and Interacti
       defaultGeminiCommand: `node "${agentScriptPath}"`,
     });
 
-    const server = new LanTermServer({
+    const server = new IsharaToolsServer({
       sessionManager,
       port: 0,
       logger: new RedactingLogger({ silent: true }),
@@ -215,7 +215,7 @@ describe('Phase 4: Persistent Sessions, Scrollback, Authorization, and Interacti
     const aliceToken = generateAccessToken(24);
     const bobToken = generateAccessToken(24);
 
-    const server = new LanTermServer({
+    const server = new IsharaToolsServer({
       port: 0,
       principalHashes: {
         alice: hashSecret(aliceToken),

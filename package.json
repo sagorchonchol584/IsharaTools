@@ -1,11 +1,11 @@
 {
-  "name": "lanterm",
+  "name": "isharatools",
   "version": "0.1.0",
-  "description": "LANTerm - Self-hosted, authenticated LAN remote terminal for Windows 11",
+  "description": "IsharaTools - Self-hosted, authenticated LAN remote terminal for Windows 11",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "lanterm": "dist/bin/lanterm.js"
+    "isharatools": "dist/bin/isharatools.js"
   },
   "files": [
     "dist/",
@@ -27,7 +27,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit",
     "cli": "tsx src/cli.ts",
     "server": "tsx src/server/server-cli.ts",
-    "lanterm": "tsx src/bin/lanterm.ts",
+    "isharatools": "tsx src/bin/isharatools.ts",
     "start": "node dist/cli.js",
     "start:server": "node dist/server/server-cli.js",
     "test": "node --import tsx --test --test-force-exit tests/phase1.test.ts tests/phase2.test.ts tests/phase3.test.ts tests/phase4.test.ts tests/phase5.test.ts",
@@ -47,7 +47,7 @@
     "lan",
     "self-hosted"
   ],
-  "author": "LANTerm Contributors",
+  "author": "IsharaTools Contributors",
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {

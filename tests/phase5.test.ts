@@ -13,7 +13,7 @@ import {
 } from '../src/cli/pid-manager.js';
 
 const execFileAsync = promisify(execFile);
-const CLI_PATH = path.resolve(process.cwd(), 'dist', 'bin', 'lanterm.js');
+const CLI_PATH = path.resolve(process.cwd(), 'dist', 'bin', 'isharatools.js');
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -39,7 +39,7 @@ async function runCli(
   return execFileAsync(process.execPath, [CLI_PATH, ...args], {
     env: {
       ...process.env,
-      LANTERM_HOME: homeDir,
+      ISHARATOOLS_HOME: homeDir,
     },
     timeout: 15_000,
   });
@@ -52,14 +52,14 @@ describe('Phase 5: CLI Packaging, Lifecycle, and E2E Workflow', () => {
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop();
       if (dir) {
-        await stopBackgroundServer(path.join(dir, 'lanterm.pid')).catch(() => undefined);
+        await stopBackgroundServer(path.join(dir, 'isharatools.pid')).catch(() => undefined);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
   });
 
   it('prints help and version', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lanterm-p5-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'isharatools-p5-'));
     tempDirs.push(tmp);
 
     const help = await runCli(['--help'], tmp);
@@ -73,7 +73,7 @@ describe('Phase 5: CLI Packaging, Lifecycle, and E2E Workflow', () => {
   });
 
   it('initializes localhost-only config with scrypt hash and redacts config output', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lanterm-p5-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'isharatools-p5-'));
     tempDirs.push(tmp);
 
     // Reject LAN init without TLS certs
@@ -95,7 +95,7 @@ describe('Phase 5: CLI Packaging, Lifecycle, and E2E Workflow', () => {
   });
 
   it('runs full E2E background workflow: init -> start --background --qr -> status -> sessions -> stop', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lanterm-p5-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'isharatools-p5-'));
     tempDirs.push(tmp);
 
     const initRes = await runCli(['init'], tmp);
@@ -131,9 +131,9 @@ describe('Phase 5: CLI Packaging, Lifecycle, and E2E Workflow', () => {
   });
 
   it('handles stale PID files safely without killing unrelated processes', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lanterm-p5-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'isharatools-p5-'));
     tempDirs.push(tmp);
-    const pidFile = path.join(tmp, 'lanterm.pid');
+    const pidFile = path.join(tmp, 'isharatools.pid');
 
     acquirePidLock(pidFile, {
       pid: 999999,
@@ -141,7 +141,7 @@ describe('Phase 5: CLI Packaging, Lifecycle, and E2E Workflow', () => {
       port: 3000,
       protocol: 'http',
       startedAt: new Date().toISOString(),
-      app: 'lanterm',
+      app: 'isharatools',
     });
     assert.ok(readPidFile(pidFile));
 

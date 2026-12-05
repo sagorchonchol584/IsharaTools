@@ -1,4 +1,4 @@
-# LANTerm — Development & Architecture Notes (Phase 1 + Phase 2)
+# IsharaTools — Development & Architecture Notes (Phase 1 + Phase 2)
 
 ## Phase 1: Core Terminal Engine
 
@@ -13,7 +13,7 @@
 
 ### Architecture
 
-- **`src/server/lanterm-server.ts` (`LanTermServer`)**:
+- **`src/server/isharatools-server.ts` (`IsharaToolsServer`)**:
   - Hosts an Express.js HTTP/HTTPS server (`GET /health`, `GET /`) and a `ws` `WebSocketServer` (`noServer: true` with manual `upgrade` validation).
   - Connects WebSocket clients to the shared `TerminalManager`. Clients attach to existing sessions (`session.attach`) or explicitly create one (`session.create`)—a new PTY is **not** spawned on every WebSocket connection.
   - Disconnecting a WebSocket client only detaches its event listeners (`session.off(...)`); the underlying PowerShell PTY remains alive.
@@ -48,7 +48,7 @@
   - Uses `ResizeObserver` and `window.visualViewport` resize events to fit and send `terminal.resize`.
   - Implements exponential backoff reconnect (`1s` base, `30s` cap) that sends `session.attach` for the previously attached `sessionId`.
 - **`scripts/build-web.mjs`**: Bundles `web/app.ts` and copies `index.html`, `styles.css`, and `xterm.css` into `public/`.
-- **`src/server/lanterm-server.ts`**: Serves `public/` via `express.static` with `Content-Security-Policy` (`default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:`).
+- **`src/server/isharatools-server.ts`**: Serves `public/` via `express.static` with `Content-Security-Policy` (`default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:`).
 
 ## Phase 4: Persistent Sessions & Gemini CLI Support
 
@@ -67,15 +67,15 @@
 | Event | PowerShell / Gemini PTY Behavior | Recovery Behavior |
 | --- | --- | --- |
 | **Browser disconnect / refresh** | Continues running unaffected | Reconnect & `session.attach` restores bounded scrollback and resumes control |
-| **Web-server restart** | Terminates (PTYs are child processes of the Node.js server in the current single-host design) | Safe metadata in `data/sessions.json` records prior sessions; a future separate `terminal-host` daemon over a Windows Named Pipe (`\\.\pipe\lanterm-host`) would allow PTYs to survive web-server restarts |
+| **Web-server restart** | Terminates (PTYs are child processes of the Node.js server in the current single-host design) | Safe metadata in `data/sessions.json` records prior sessions; a future separate `terminal-host` daemon over a Windows Named Pipe (`\\.\pipe\isharatools-host`) would allow PTYs to survive web-server restarts |
 | **Windows user logoff** | Terminates all user-session ConPTY/PowerShell/Gemini processes | User must log back in and start new sessions |
-| **Full PC shutdown / reboot** | Terminates all processes; **no process survives a Windows reboot** | Start LANTerm after boot and create new sessions |
+| **Full PC shutdown / reboot** | Terminates all processes; **no process survives a Windows reboot** | Start IsharaTools after boot and create new sessions |
 
 ## Phase 5: CLI Packaging & Final Verification
 
-- **`src/cli/config.ts`**: Manages `config.json` in `LANTERM_HOME` (defaults to `%USERPROFILE%\.lanterm`), storing only `scrypt` hashes and enforcing localhost-by-default.
-- **`src/cli/pid-manager.ts`**: Manages `lanterm.pid` lock files and verifies `node.exe` process identity on Windows before sending `SIGTERM` in `lanterm stop`.
-- **`src/bin/lanterm.ts`**: Implements `init`, `start` (foreground + `--background`), `stop`, `status`, `sessions`, `config`, `--help`, `--version`, and `--qr` (base URL only, never tokens).
+- **`src/cli/config.ts`**: Manages `config.json` in `ISHARATOOLS_HOME` (defaults to `%USERPROFILE%\.isharatools`), storing only `scrypt` hashes and enforcing localhost-by-default.
+- **`src/cli/pid-manager.ts`**: Manages `isharatools.pid` lock files and verifies `node.exe` process identity on Windows before sending `SIGTERM` in `isharatools stop`.
+- **`src/bin/isharatools.ts`**: Implements `init`, `start` (foreground + `--background`), `stop`, `status`, `sessions`, `config`, `--help`, `--version`, and `--qr` (base URL only, never tokens).
 - **`package.json`**: Configured `bin`, `files`, `engines`, `license` (`MIT`), and `prepack`.
 
 ## Test Results

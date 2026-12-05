@@ -1,13 +1,13 @@
-# LANTerm (Phases 1–5: Installable Windows CLI & Self-Hosted LAN Terminal)
+# IsharaTools (Phases 1–5: Installable Windows CLI & Self-Hosted LAN Terminal)
 
-LANTerm is a self-hosted, authenticated LAN remote terminal for Windows 11.
+IsharaTools is a self-hosted, authenticated LAN remote terminal for Windows 11.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   Browser["Android Chrome / Desktop Browser\n(xterm.js + FitAddon + Unicode11)"]
-  Server["LanTermServer\n(Express HTTPS + WSS + Origin/Auth/Rate Guard)"]
+  Server["IsharaToolsServer\n(Express HTTPS + WSS + Origin/Auth/Rate Guard)"]
   Sessions["SessionManager\n(Unguessable IDs, Scrollback, Authz, Controller/Observer)"]
   PTY["TerminalManager\n(node-pty + Windows ConPTY)"]
   Shell["powershell.exe / Gemini CLI\n(Current Windows User, No Admin)"]
@@ -40,11 +40,11 @@ flowchart LR
 │   ├── cli.ts                    # Phase 1 local interactive PowerShell CLI
 │   └── server/
 │       ├── auth.ts               # Random token generation, scrypt hashing, IP lockout
-│       ├── lanterm-server.ts     # Express + HTTP/HTTPS + WebSocketServer + static UI
+│       ├── isharatools-server.ts     # Express + HTTP/HTTPS + WebSocketServer + static UI
 │       ├── logger.ts             # RedactingLogger (scrubs tokens, Bearer, scrypt hashes)
 │       ├── network-guard.ts      # Localhost default, RFC 1918 LAN check, Origin check
 │       ├── protocol.ts           # Versioned (v=1) Zod message schemas & size limits
-│       └── server-cli.ts         # CLI entrypoint to run LanTermServer
+│       └── server-cli.ts         # CLI entrypoint to run IsharaToolsServer
 └── tests/
     ├── phase1.test.ts            # Phase 1 PTY integration tests
     ├── phase2.test.ts            # Phase 2 WebSocket security & session tests
@@ -68,8 +68,8 @@ npm run build
 npm link
 
 # Verify CLI
-lanterm --version
-lanterm --help
+isharatools --version
+isharatools --help
 
 # Upgrade from local source
 git pull
@@ -77,33 +77,33 @@ npm install
 npm run build
 
 # Uninstall global link
-npm unlink -g lanterm
+npm unlink -g isharatools
 ```
 
-## CLI Commands (`lanterm`)
+## CLI Commands (`isharatools`)
 
 ```powershell
 # First-run setup (localhost-only by default, generates random token, stores scrypt hash)
-lanterm init
+isharatools init
 
 # Start in foreground (default)
-lanterm start
+isharatools start
 
 # Start in background with PID lock and terminal QR code (URL only, no token)
-lanterm start --background --qr
+isharatools start --background --qr
 
 # Check status, persisted sessions, config (redacted), or stop background server
-lanterm status
-lanterm sessions
-lanterm config --show
-lanterm stop
+isharatools status
+isharatools sessions
+isharatools config --show
+isharatools stop
 ```
 
 ## Running Phase 2 (Secure Communication Server)
 
 ### 1. Localhost Mode (Default)
 
-By default, LANTerm binds **only** to `127.0.0.1` on port `3000` and generates a strong one-time random access token:
+By default, IsharaTools binds **only** to `127.0.0.1` on port `3000` and generates a strong one-time random access token:
 
 ```powershell
 npm run server
@@ -128,16 +128,16 @@ Generate a local CA and SAN certificate for your chosen private LAN IP (e.g., `1
 Start the server in LAN mode (requires `--lan`, a private LAN `--host`, `--cert`, and `--key`):
 
 ```powershell
-npm run server -- --lan --host 192.168.1.50 --port 8443 --cert .\certs\lanterm-server.crt --key .\certs\lanterm-server.key
+npm run server -- --lan --host 192.168.1.50 --port 8443 --cert .\certs\isharatools-server.crt --key .\certs\isharatools-server.key
 ```
 
-> **Security Note**: LAN mode refuses to start without TLS (`cert` + `key`), refuses `0.0.0.0` / `::`, and refuses public or non-local IP addresses. Do not expose LANTerm to the public internet or configure router port forwarding.
+> **Security Note**: LAN mode refuses to start without TLS (`cert` + `key`), refuses `0.0.0.0` / `::`, and refuses public or non-local IP addresses. Do not expose IsharaTools to the public internet or configure router port forwarding.
 
 ### Trusting the Local Certificate on Android Chrome
 
-1. Copy `certs\lanterm-ca.crt` (the **CA certificate**, not the server key) to your Android device (e.g., via USB or local transfer).
+1. Copy `certs\isharatools-ca.crt` (the **CA certificate**, not the server key) to your Android device (e.g., via USB or local transfer).
 2. On Android, open **Settings → Security & privacy → More security & privacy → Encryption & credentials → Install a certificate → CA certificate**.
-3. Confirm the warning and select `lanterm-ca.crt`.
+3. Confirm the warning and select `isharatools-ca.crt`.
 4. Open Android Chrome and navigate to `https://<your-lan-ip>:8443/health` to verify the trusted TLS connection.
 
 ### Windows Firewall Setup (Private Profile Only)
@@ -146,7 +146,7 @@ Allow inbound traffic **only** on the **Private** network profile for your chose
 
 ```powershell
 New-NetFirewallRule `
-  -DisplayName "LANTerm Secure WSS (Private LAN)" `
+  -DisplayName "IsharaTools Secure WSS (Private LAN)" `
   -Direction Inbound `
   -Action Allow `
   -Protocol TCP `
@@ -157,7 +157,7 @@ New-NetFirewallRule `
 To remove the rule later:
 
 ```powershell
-Remove-NetFirewallRule -DisplayName "LANTerm Secure WSS (Private LAN)"
+Remove-NetFirewallRule -DisplayName "IsharaTools Secure WSS (Private LAN)"
 ```
 
 ## Running Tests

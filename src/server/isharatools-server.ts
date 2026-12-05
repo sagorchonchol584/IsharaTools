@@ -25,7 +25,7 @@ export interface TlsCredentials {
   key: string | Buffer;
 }
 
-export interface LanTermServerOptions {
+export interface IsharaToolsServerOptions {
   terminalManager?: TerminalManager;
   sessionManager?: SessionManager;
   port?: number;
@@ -49,7 +49,7 @@ export interface LanTermServerOptions {
   logger?: Logger;
 }
 
-export interface LanTermServerStartResult {
+export interface IsharaToolsServerStartResult {
   host: string;
   port: number;
   protocol: 'http' | 'https';
@@ -74,7 +74,7 @@ interface ClientContext {
   msgCountInWindow: number;
 }
 
-export class LanTermServer {
+export class IsharaToolsServer {
   public readonly terminalManager: TerminalManager;
   public readonly sessionManager: SessionManager;
   private readonly app: Express;
@@ -103,7 +103,7 @@ export class LanTermServer {
   private boundHost = '';
   private boundPort = 0;
 
-  constructor(options: LanTermServerOptions = {}) {
+  constructor(options: IsharaToolsServerOptions = {}) {
     if (options.sessionManager) {
       this.sessionManager = options.sessionManager;
       this.terminalManager = options.sessionManager.terminalManager;
@@ -151,9 +151,9 @@ export class LanTermServer {
     this.app = this.createExpressApp();
   }
 
-  public async start(): Promise<LanTermServerStartResult> {
+  public async start(): Promise<IsharaToolsServerStartResult> {
     if (this.httpServer) {
-      throw new Error('LanTermServer is already running.');
+      throw new Error('IsharaToolsServer is already running.');
     }
 
     const bindHost = resolveBindHost({
@@ -290,7 +290,7 @@ export class LanTermServer {
 
     app.get('/', (_req: Request, res: Response) => {
       res.json({
-        service: 'LANTerm',
+        service: 'IsharaTools',
         phase: 3,
         status: 'running',
         wsPath: this.wsPath,

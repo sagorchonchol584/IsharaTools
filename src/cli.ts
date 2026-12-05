@@ -29,9 +29,9 @@ async function main(): Promise<void> {
   });
 
   console.error(
-    `[LANTerm Phase 1] Started PowerShell session ${session.id} (PID: ${session.pid}, ${cols}x${rows})`
+    `[IsharaTools Phase 1] Started PowerShell session ${session.id} (PID: ${session.pid}, ${cols}x${rows})`
   );
-  console.error('[LANTerm Phase 1] Type "exit" inside PowerShell to close the session.\n');
+  console.error('[IsharaTools Phase 1] Type "exit" inside PowerShell to close the session.\n');
 
   const cleanup = (): void => {
     if (process.stdin.isTTY && process.stdin.isRaw) {
@@ -45,13 +45,13 @@ async function main(): Promise<void> {
   });
 
   session.on('error', (err: Error) => {
-    console.error(`\n[LANTerm Phase 1] Session error: ${err.message}`);
+    console.error(`\n[IsharaTools Phase 1] Session error: ${err.message}`);
   });
 
   session.on('exit', (event) => {
     cleanup();
     console.error(
-      `\n[LANTerm Phase 1] Session ${event.sessionId} exited (code=${event.exitCode}, unexpected=${event.unexpected}).`
+      `\n[IsharaTools Phase 1] Session ${event.sessionId} exited (code=${event.exitCode}, unexpected=${event.unexpected}).`
     );
     process.exit(event.exitCode ?? 0);
   });
@@ -91,6 +91,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  console.error('[LANTerm Phase 1] Fatal error:', err);
+  console.error('[IsharaTools Phase 1] Fatal error:', err);
   process.exit(1);
 });

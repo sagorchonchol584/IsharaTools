@@ -25,4 +25,4 @@ fs.copyFileSync(
   path.join(publicDir, 'xterm.css')
 );
 
-console.log('Built LANTerm web assets into public/');
+console.log('Built IsharaTools web assets into public/');

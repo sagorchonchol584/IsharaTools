@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { WebSocket } from 'ws';
 import {
-  LanTermServer,
+  IsharaToolsServer,
   NetworkBindingError,
   PROTOCOL_VERSION,
   RedactingLogger,
@@ -98,7 +98,7 @@ async function connectClient(
 }
 
 describe('Phase 2: Secure WebSocket Server', () => {
-  const servers: LanTermServer[] = [];
+  const servers: IsharaToolsServer[] = [];
 
   afterEach(async () => {
     while (servers.length > 0) {
@@ -131,7 +131,7 @@ describe('Phase 2: Secure WebSocket Server', () => {
     assert.equal(isPrivateLanIPv4('8.8.8.8'), false);
     assert.equal(isPrivateLanIPv4('127.0.0.1'), false);
 
-    assert.throws(() => new LanTermServer({ lanMode: true }), /TLS certificate and key/);
+    assert.throws(() => new IsharaToolsServer({ lanMode: true }), /TLS certificate and key/);
   });
 
   it('hashes and verifies tokens with scrypt and redacts secrets in logs', () => {
@@ -150,7 +150,7 @@ describe('Phase 2: Secure WebSocket Server', () => {
   });
 
   it('rejects missing or incorrect tokens and untrusted origins', async () => {
-    const server = new LanTermServer({
+    const server = new IsharaToolsServer({
       port: 0,
       logger: new RedactingLogger({ silent: true }),
     });
@@ -195,7 +195,7 @@ describe('Phase 2: Secure WebSocket Server', () => {
     const manager = new TerminalManager();
     const existingSession = manager.create({ cols: 100, rows: 30 });
 
-    const server = new LanTermServer({
+    const server = new IsharaToolsServer({
       terminalManager: manager,
       port: 0,
       logger: new RedactingLogger({ silent: true }),
@@ -280,7 +280,7 @@ describe('Phase 2: Secure WebSocket Server', () => {
   });
 
   it('rejects oversized messages and invalid schemas/session IDs', async () => {
-    const server = new LanTermServer({
+    const server = new IsharaToolsServer({
       port: 0,
       maxMessageBytes: 1024,
       logger: new RedactingLogger({ silent: true }),

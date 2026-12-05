@@ -8,7 +8,7 @@ export interface PidRecord {
   port: number;
   protocol: 'http' | 'https';
   startedAt: string;
-  app: 'lanterm';
+  app: 'isharatools';
 }
 
 export function isProcessAlive(pid: number): boolean {
@@ -44,7 +44,7 @@ export function readPidFile(pidFilePath: string): PidRecord | null {
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(pidFilePath, 'utf8')) as PidRecord;
-    if (parsed && parsed.app === 'lanterm' && Number.isInteger(parsed.pid)) {
+    if (parsed && parsed.app === 'isharatools' && Number.isInteger(parsed.pid)) {
       return parsed;
     }
     return null;
@@ -56,7 +56,7 @@ export function readPidFile(pidFilePath: string): PidRecord | null {
 export function acquirePidLock(pidFilePath: string, record: PidRecord): void {
   const existing = readPidFile(pidFilePath);
   if (existing && isProcessAlive(existing.pid) && isNodeProcessOnWindows(existing.pid)) {
-    throw new Error(`LANTerm server is already running (PID: ${existing.pid}).`);
+    throw new Error(`IsharaTools server is already running (PID: ${existing.pid}).`);
   }
 
   fs.mkdirSync(path.dirname(pidFilePath), { recursive: true });
@@ -83,7 +83,7 @@ export async function stopBackgroundServer(
 ): Promise<{ stopped: boolean; pid?: number; reason?: string }> {
   const record = readPidFile(pidFilePath);
   if (!record) {
-    return { stopped: false, reason: 'No active LANTerm PID file found.' };
+    return { stopped: false, reason: 'No active IsharaTools PID file found.' };
   }
 
   if (!isProcessAlive(record.pid)) {

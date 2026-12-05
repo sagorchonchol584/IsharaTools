@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { LanTermServer, RedactingLogger } from '../src/index.js';
+import { IsharaToolsServer, RedactingLogger } from '../src/index.js';
 
 function httpGet(url: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
   return new Promise((resolve, reject) => {
@@ -22,7 +22,7 @@ function httpGet(url: string): Promise<{ status: number; headers: http.IncomingH
 }
 
 describe('Phase 3: xterm.js Mobile Web Interface', () => {
-  const servers: LanTermServer[] = [];
+  const servers: IsharaToolsServer[] = [];
 
   afterEach(async () => {
     while (servers.length > 0) {
@@ -40,7 +40,7 @@ describe('Phase 3: xterm.js Mobile Web Interface', () => {
     assert.equal(fs.existsSync(path.join(publicDir, 'styles.css')), true);
     assert.equal(fs.existsSync(path.join(publicDir, 'xterm.css')), true);
 
-    const server = new LanTermServer({
+    const server = new IsharaToolsServer({
       port: 0,
       publicDir,
       logger: new RedactingLogger({ silent: true }),

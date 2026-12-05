@@ -137,12 +137,12 @@ describe('Phase 1: Core Terminal Engine (Windows ConPTY + PowerShell)', () => {
 
     const unicodeWait = waitForOutput(
       session,
-      (clean) => clean.includes('LANTerm-日本語-✓') && /PS [^\r\n>]*>\s*$/.test(clean)
+      (clean) => clean.includes('IsharaTools-日本語-✓') && /PS [^\r\n>]*>\s*$/.test(clean)
     );
-    manager.write(session.id, 'Write-Output "LANTerm-日本語-✓"\r');
+    manager.write(session.id, 'Write-Output "IsharaTools-日本語-✓"\r');
     const unicodeOut = await unicodeWait;
 
-    assert.ok(unicodeOut.clean.includes('LANTerm-日本語-✓'));
+    assert.ok(unicodeOut.clean.includes('IsharaTools-日本語-✓'));
     // ConPTY emits ANSI/VT sequences in raw output
     assert.match(unicodeOut.raw, /\x1b\[/);
   });
@@ -152,8 +152,8 @@ describe('Phase 1: Core Terminal Engine (Windows ConPTY + PowerShell)', () => {
     const session = manager.create({ cols: 100, rows: 30 });
     await waitForPrompt(session);
 
-    const promptWait = waitForOutput(session, (clean) => clean.includes('Enter LANTerm token:'));
-    manager.write(session.id, '$v = Read-Host "Enter LANTerm token"; Write-Output "ACK:$v"\r');
+    const promptWait = waitForOutput(session, (clean) => clean.includes('Enter IsharaTools token:'));
+    manager.write(session.id, '$v = Read-Host "Enter IsharaTools token"; Write-Output "ACK:$v"\r');
     await promptWait;
 
     const ackWait = waitForOutput(

@@ -76,8 +76,8 @@ export class RedactingLogger implements Logger {
     const cleanMsg = this.redactString(message);
     const cleanMeta = this.sanitizeMeta(meta);
     const line = cleanMeta
-      ? `[LANTerm][${level.toUpperCase()}] ${cleanMsg} ${JSON.stringify(cleanMeta)}`
-      : `[LANTerm][${level.toUpperCase()}] ${cleanMsg}`;
+      ? `[IsharaTools][${level.toUpperCase()}] ${cleanMsg} ${JSON.stringify(cleanMeta)}`
+      : `[IsharaTools][${level.toUpperCase()}] ${cleanMsg}`;
 
     if (level === 'error') {
       console.error(line);
