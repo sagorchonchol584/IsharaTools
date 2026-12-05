@@ -37,29 +37,32 @@
 - **`node-pty` (`^1.1.0`)**: Uses prebuilt `win32-x64` ConPTY binaries (`node_modules/node-pty/prebuilds/win32-x64/conpty.node`).
 - **Windows Sandbox Note**: In restricted sandboxes that block loopback TCP connections (`EACCES 127.0.0.1:<port>`), integration tests that open local sockets must run outside the network sandbox.
 
+## Phase 3: xterm.js Mobile Web Interface
+
+### Architecture
+
+- **`web/index.html` & `web/styles.css`**: Mobile-first dark layout (`100dvh`, `interactive-widget=resizes-content`) with a top status/session bar, password login overlay, dismissible error banner, `xterm.js` stage, and touch-friendly horizontal accessory key bar.
+- **`web/app.ts`**:
+  - Loads `@xterm/xterm` (`scrollback: 5000`), `@xterm/addon-fit`, and `@xterm/addon-unicode11`.
+  - Connects to `/ws` using the `v: 1` JSON protocol, keeping the token in memory only.
+  - Uses `ResizeObserver` and `window.visualViewport` resize events to fit and send `terminal.resize`.
+  - Implements exponential backoff reconnect (`1s` base, `30s` cap) that sends `session.attach` for the previously attached `sessionId`.
+- **`scripts/build-web.mjs`**: Bundles `web/app.ts` and copies `index.html`, `styles.css`, and `xterm.css` into `public/`.
+- **`src/server/lanterm-server.ts`**: Serves `public/` via `express.static` with `Content-Security-Policy` (`default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:`).
+
 ## Test Results
 
 Executed `npm run typecheck`, `npm run build`, and `npm test` on Windows 11 with Node.js `v24.19.0`:
 
-- `npm run typecheck` (`tsc --noEmit`): **Passed** (exit code 0)
-- `npm run build` (`tsc`): **Passed** (exit code 0)
-- `npm test` (`node --import tsx --test --test-force-exit tests/phase1.test.ts tests/phase2.test.ts`): **11/11 tests passed** (~5.44s):
-  - **Phase 1 (6/6 passed)**:
-    1. `creates, lists, executes harmless PowerShell commands, and terminates cleanly`
-    2. `supports Unicode output and ANSI escape sequences`
-    3. `handles interactive prompts via PTY stdin`
-    4. `supports terminal resizing via ConPTY`
-    5. `handles Ctrl+C to interrupt a running command without killing the session`
-    6. `handles graceful PowerShell exit and startup/validation errors`
-  - **Phase 2 (5/5 passed)**:
-    1. `enforces localhost default, private LAN IP validation, and mandatory TLS in LAN mode`
-    2. `hashes and verifies tokens with scrypt and redacts secrets in logs`
-    3. `rejects missing or incorrect tokens and untrusted origins`
-    4. `connects with a valid token, streams PTY output, and keeps PTY alive on disconnect`
-    5. `rejects oversized messages and invalid schemas/session IDs`
+- `npm run typecheck` (`tsc --noEmit && tsc -p tsconfig.web.json --noEmit`): **Passed** (exit code 0)
+- `npm run build` (`tsc && node scripts/build-web.mjs`): **Passed** (exit code 0)
+- `npm test` (`node --import tsx --test --test-force-exit tests/phase1.test.ts tests/phase2.test.ts tests/phase3.test.ts`): **12/12 tests passed** (~4.97s):
+  - **Phase 1 (6/6 passed)**: PTY creation, commands, Unicode/ANSI, interactive prompt, resize, Ctrl+C, exit/errors.
+  - **Phase 2 (5/5 passed)**: Localhost/LAN guardrails, `scrypt` + log redaction, auth/origin rejection, PTY attach/output/disconnect persistence, oversized/schema rejection.
+  - **Phase 3 (1/1 passed)**: Locally bundled `index.html`, `app.js`, `styles.css`, `xterm.css` served with strict CSP, no external CDNs, and no `localStorage` token persistence.
+- **Tests Not Performed in This Environment**: Live interactive UI testing in **Android Chrome** and a **desktop browser** (typing, visual rendering, virtual keyboard resize, touch copy/paste, and live reconnect) could not be performed from this headless CLI session and should be verified manually on target devices.
 
 ## Known Limitations
 
 - **Windows `conpty_console_list_agent` `AttachConsole failed` log on `kill()`**: `node-pty`'s helper logs this to stderr in non-console test runners while still terminating the ConPTY process.
-- **No Browser UI**: Intentionally omitted in Phase 2.
 - **In-Memory Sessions**: Sessions terminate if the Node.js host process exits.

@@ -1,5 +1,7 @@
+import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as https from 'node:https';
+import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
 import express, { type Express, type Request, type Response } from 'express';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
@@ -38,6 +40,7 @@ export interface LanTermServerOptions {
   maxMessagesPerSecond?: number;
   authTimeoutMs?: number;
   heartbeatIntervalMs?: number;
+  publicDir?: string;
   logger?: Logger;
 }
 
@@ -77,6 +80,7 @@ export class LanTermServer {
   private readonly maxMessagesPerSecond: number;
   private readonly authTimeoutMs: number;
   private readonly heartbeatIntervalMs: number;
+  private readonly publicDir: string;
   private readonly logger: Logger;
   private readonly authRateLimiter = new AuthRateLimiter();
 
@@ -103,6 +107,7 @@ export class LanTermServer {
     this.maxMessagesPerSecond = options.maxMessagesPerSecond ?? 200;
     this.authTimeoutMs = options.authTimeoutMs ?? 5000;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 30_000;
+    this.publicDir = options.publicDir ?? path.resolve(__dirname, '../../public');
     this.logger = options.logger ?? new RedactingLogger();
 
     if (this.lanMode && !this.tls) {
@@ -243,6 +248,10 @@ export class LanTermServer {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Frame-Options', 'DENY');
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+      );
       next();
     });
 
@@ -256,10 +265,14 @@ export class LanTermServer {
       });
     });
 
+    if (fs.existsSync(path.join(this.publicDir, 'index.html'))) {
+      app.use(express.static(this.publicDir));
+    }
+
     app.get('/', (_req: Request, res: Response) => {
       res.json({
         service: 'LANTerm',
-        phase: 2,
+        phase: 3,
         status: 'running',
         wsPath: this.wsPath,
       });

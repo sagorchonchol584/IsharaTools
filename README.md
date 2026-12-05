@@ -1,18 +1,25 @@
-# LANTerm (Phase 1 + Phase 2: Core Engine & Secure WebSocket Server)
+# LANTerm (Phases 1–3: Core Engine, Secure WebSocket Server & Mobile UI)
 
 LANTerm is a self-hosted remote terminal for Windows 11.
 - **Phase 1**: Local PowerShell PTY engine (`TerminalManager` + `node-pty` / Windows ConPTY).
-- **Phase 2**: Authenticated, opt-in LAN Express + WebSocket server (`LanTermServer`) connected to `TerminalManager`. No final browser UI yet.
+- **Phase 2**: Authenticated, opt-in LAN Express + WebSocket server (`LanTermServer`) connected to `TerminalManager`.
+- **Phase 3**: Mobile-first dark `xterm.js` browser interface (`web/` bundled locally into `public/` with zero external CDNs).
 
 ## Project Structure
 
 ```text
 ├── package.json
 ├── tsconfig.json
+├── tsconfig.web.json             # TypeScript config for browser UI (web/)
 ├── README.md
 ├── DEVELOPMENT.md
 ├── scripts/
+│   ├── build-web.mjs             # Bundles web/app.ts + xterm.js into public/
 │   └── generate-dev-cert.ps1     # Local CA + SAN cert generator for LAN HTTPS/WSS
+├── web/
+│   ├── index.html                # Mobile-first terminal layout
+│   ├── styles.css                # Dark theme & touch-friendly accessory bar
+│   └── app.ts                    # xterm.js + FitAddon + Unicode11 + WS client
 ├── src/
 │   ├── index.ts                  # Public exports (Phase 1 + Phase 2)
 │   ├── types.ts                  # Phase 1 terminal types and errors
@@ -20,14 +27,15 @@ LANTerm is a self-hosted remote terminal for Windows 11.
 │   ├── cli.ts                    # Phase 1 local interactive PowerShell CLI
 │   └── server/
 │       ├── auth.ts               # Random token generation, scrypt hashing, IP lockout
-│       ├── lanterm-server.ts     # Express + HTTP/HTTPS + WebSocketServer
+│       ├── lanterm-server.ts     # Express + HTTP/HTTPS + WebSocketServer + static UI
 │       ├── logger.ts             # RedactingLogger (scrubs tokens, Bearer, scrypt hashes)
 │       ├── network-guard.ts      # Localhost default, RFC 1918 LAN check, Origin check
 │       ├── protocol.ts           # Versioned (v=1) Zod message schemas & size limits
 │       └── server-cli.ts         # CLI entrypoint to run LanTermServer
 └── tests/
     ├── phase1.test.ts            # Phase 1 PTY integration tests
-    └── phase2.test.ts            # Phase 2 WebSocket security & session tests
+    ├── phase2.test.ts            # Phase 2 WebSocket security & session tests
+    └── phase3.test.ts            # Phase 3 bundled UI & CSP verification tests
 ```
 
 ## Setup & Build
@@ -114,8 +122,12 @@ npm test
 # or individually:
 npm run test:phase1
 npm run test:phase2
+npm run test:phase3
 ```
 
-## Scope Notice
+## Browser UI Features (Phase 3)
 
-Per Phase 2 requirements, **no final browser UI** is included yet.
+- **Locally Bundled**: `@xterm/xterm`, `@xterm/addon-fit`, and `@xterm/addon-unicode11` are bundled with `esbuild` into `public/` and served with a strict `Content-Security-Policy` (`default-src 'self'; script-src 'self'`). No external CDNs.
+- **Safe Login Flow**: Password input keeps the access token in memory only during the active tab—never in URLs, QR codes, `localStorage`, or browser logs.
+- **Mobile Accessory Bar**: Touch-friendly `Ctrl` / `Alt` sticky modifiers, `Esc`, `Tab`, `^C`, `^D`, `^L`, `^Z`, arrow keys, `Home`, `End`, `PgUp`, `PgDn`, `Copy`, and `Paste` (with inline textarea fallback if clipboard read is blocked).
+- **Reconnect**: Exponential backoff (`1s` → `30s`) that re-authenticates and re-attaches to the **same** `sessionId` rather than silently creating a new PTY.

@@ -5,21 +5,26 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc && node scripts/build-web.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit",
     "cli": "tsx src/cli.ts",
     "server": "tsx src/server/server-cli.ts",
     "start": "node dist/cli.js",
     "start:server": "node dist/server/server-cli.js",
-    "test": "node --import tsx --test --test-force-exit tests/phase1.test.ts tests/phase2.test.ts",
+    "test": "node --import tsx --test --test-force-exit tests/phase1.test.ts tests/phase2.test.ts tests/phase3.test.ts",
     "test:phase1": "node --import tsx --test --test-force-exit tests/phase1.test.ts",
-    "test:phase2": "node --import tsx --test --test-force-exit tests/phase2.test.ts"
+    "test:phase2": "node --import tsx --test --test-force-exit tests/phase2.test.ts",
+    "test:phase3": "node --import tsx --test --test-force-exit tests/phase3.test.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-unicode11": "^0.9.0",
+    "@xterm/xterm": "^6.0.0",
     "express": "^5.3.0",
     "node-pty": "^1.1.0",
     "ws": "^8.23.1",
@@ -29,6 +34,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

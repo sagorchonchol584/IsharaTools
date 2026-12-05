@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#0d1117" />
+    <title>LANTerm — Mobile Terminal</title>
+    <link rel="stylesheet" href="/xterm.css" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="top-bar">
+        <div class="brand-group">
+          <span class="brand-title">LANTerm</span>
+          <span id="status-badge" class="status-badge status-disconnected">Disconnected</span>
+        </div>
+
+        <div class="session-controls">
+          <select id="session-select" aria-label="Terminal Session" disabled>
+            <option value="">No session</option>
+          </select>
+          <button id="new-session-btn" type="button" class="btn btn-secondary" disabled title="New PowerShell session">
+            + New
+          </button>
+          <button id="disconnect-btn" type="button" class="btn btn-danger" hidden>
+            Disconnect
+          </button>
+        </div>
+      </header>
+
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <span id="error-text"></span>
+        <button id="error-dismiss" type="button" class="btn-icon" aria-label="Dismiss error">✕</button>
+      </div>
+
+      <main class="terminal-stage">
+        <div id="terminal-container" class="terminal-container" aria-label="Terminal output"></div>
+
+        <section id="auth-overlay" class="auth-overlay" aria-label="Authentication">
+          <form id="auth-form" class="auth-card" autocomplete="off">
+            <h1>Connect to LANTerm</h1>
+            <p class="auth-subtitle">
+              Enter your server access token to attach to an active PowerShell session.
+            </p>
+            <label for="token-input" class="sr-only">Access Token</label>
+            <input
+              id="token-input"
+              type="password"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="Paste access token"
+              required
+            />
+            <div id="auth-error" class="auth-error" role="alert" hidden></div>
+            <button id="connect-btn" type="submit" class="btn btn-primary">Connect</button>
+          </form>
+        </section>
+
+        <section id="paste-modal" class="paste-modal" hidden aria-label="Paste text">
+          <div class="paste-card">
+            <h2>Paste to Terminal</h2>
+            <textarea
+              id="paste-textarea"
+              rows="4"
+              placeholder="Paste text here if clipboard read is blocked..."
+            ></textarea>
+            <div class="paste-actions">
+              <button id="paste-cancel" type="button" class="btn btn-secondary">Cancel</button>
+              <button id="paste-send" type="button" class="btn btn-primary">Send</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="mobile-toolbar" aria-label="Terminal accessory keys">
+        <div class="key-strip">
+          <button type="button" class="key-btn key-mod" data-mod="ctrl" aria-pressed="false">Ctrl</button>
+          <button type="button" class="key-btn key-mod" data-mod="alt" aria-pressed="false">Alt</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;">Esc</button>
+          <button type="button" class="key-btn" data-seq="&#x09;">Tab</button>
+          <button type="button" class="key-btn" data-seq="&#x03;">^C</button>
+          <button type="button" class="key-btn" data-seq="&#x04;">^D</button>
+          <button type="button" class="key-btn" data-seq="&#x0c;">^L</button>
+          <button type="button" class="key-btn" data-seq="&#x1a;">^Z</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[D" aria-label="Left arrow">←</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[B" aria-label="Down arrow">↓</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[A" aria-label="Up arrow">↑</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[C" aria-label="Right arrow">→</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[H">Home</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[F">End</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[5~">PgUp</button>
+          <button type="button" class="key-btn" data-seq="&#x1b;[6~">PgDn</button>
+          <button id="copy-btn" type="button" class="key-btn key-action">Copy</button>
+          <button id="paste-btn" type="button" class="key-btn key-action">Paste</button>
+        </div>
+        <div id="session-meta" class="session-meta">Not attached</div>
+      </footer>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
