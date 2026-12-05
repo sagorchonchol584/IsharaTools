@@ -22,14 +22,29 @@ interface SerializedSessionInfo {
   rows: number;
   status: string;
   exitCode?: number;
+  kind?: 'powershell' | 'gemini';
+  label?: string;
 }
 
 type ServerMessage =
   | { v: number; type: 'auth.required' }
   | { v: number; type: 'auth.ok'; sessionCount: number }
   | { v: number; type: 'session.list'; sessions: SerializedSessionInfo[] }
-  | { v: number; type: 'session.attached'; session: SerializedSessionInfo }
+  | {
+      v: number;
+      type: 'session.attached';
+      session: SerializedSessionInfo;
+      role: 'controller' | 'observer';
+      history?: string;
+    }
   | { v: number; type: 'session.detached'; sessionId: string }
+  | {
+      v: number;
+      type: 'session.role_changed';
+      sessionId: string;
+      role: 'controller' | 'observer';
+      reason: string;
+    }
   | { v: number; type: 'session.status'; session: SerializedSessionInfo; unexpected?: boolean }
   | { v: number; type: 'terminal.output'; sessionId: string; data: string }
   | { v: number; type: 'error'; code: string; message: string }
@@ -37,7 +52,9 @@ type ServerMessage =
 
 const statusBadge = document.getElementById('status-badge') as HTMLSpanElement;
 const sessionSelect = document.getElementById('session-select') as HTMLSelectElement;
+const sessionKindSelect = document.getElementById('session-kind-select') as HTMLSelectElement;
 const newSessionBtn = document.getElementById('new-session-btn') as HTMLButtonElement;
+const terminateSessionBtn = document.getElementById('terminate-session-btn') as HTMLButtonElement;
 const disconnectBtn = document.getElementById('disconnect-btn') as HTMLButtonElement;
 const errorBanner = document.getElementById('error-banner') as HTMLDivElement;
 const errorText = document.getElementById('error-text') as HTMLSpanElement;
@@ -81,6 +98,7 @@ fitAddon.fit();
 let ws: WebSocket | null = null;
 let inMemoryToken: string | null = null;
 let attachedSessionId: string | null = null;
+let currentRole: 'controller' | 'observer' = 'controller';
 let userDisconnected = false;
 let reconnectAttempts = 0;
 let reconnectTimer: number | null = null;
@@ -102,7 +120,9 @@ function setConnectionState(state: ConnectionState): void {
 
   const isConnected = state === 'connected';
   sessionSelect.disabled = !isConnected;
+  sessionKindSelect.disabled = !isConnected;
   newSessionBtn.disabled = !isConnected;
+  terminateSessionBtn.disabled = !isConnected || !attachedSessionId;
   disconnectBtn.hidden = state === 'disconnected';
   connectBtn.disabled = state === 'connecting' || state === 'authenticating';
 }
@@ -204,7 +224,8 @@ function updateSessionList(sessions: SerializedSessionInfo[]): void {
   for (const s of sessions) {
     const opt = document.createElement('option');
     opt.value = s.id;
-    opt.textContent = `PS (${s.pid}) ${s.cols}x${s.rows}`;
+    const tag = s.label ?? (s.kind === 'gemini' ? 'Gemini CLI' : 'PowerShell');
+    opt.textContent = `${tag} (${s.pid}) ${s.cols}x${s.rows}`;
     if (s.id === attachedSessionId) {
       opt.selected = true;
     }
@@ -213,11 +234,13 @@ function updateSessionList(sessions: SerializedSessionInfo[]): void {
 }
 
 function updateSessionMeta(session: SerializedSessionInfo | null): void {
+  terminateSessionBtn.disabled = !session;
   if (!session) {
     sessionMeta.textContent = 'Not attached';
     return;
   }
-  sessionMeta.textContent = `Session ${session.id.slice(0, 8)} • PID ${session.pid} • ${session.cols}x${session.rows} • ${session.status}`;
+  const tag = session.label ?? (session.kind === 'gemini' ? 'Gemini CLI' : 'PowerShell');
+  sessionMeta.textContent = `${tag} • ${session.id.slice(0, 8)} • PID ${session.pid} • ${session.cols}x${session.rows} • ${currentRole} • ${session.status}`;
 }
 
 function scheduleReconnect(): void {
@@ -305,12 +328,24 @@ function connectWebSocket(): void {
 
       case 'session.attached':
         attachedSessionId = msg.session.id;
+        currentRole = msg.role;
         lastSentCols = 0;
         lastSentRows = 0;
+        term.reset();
+        if (msg.history) {
+          term.write(msg.history);
+        }
         updateSessionMeta(msg.session);
         sendProtocol({ type: 'session.list' });
         syncResize();
         term.focus();
+        break;
+
+      case 'session.role_changed':
+        if (msg.sessionId === attachedSessionId) {
+          currentRole = msg.role;
+          showBannerError(msg.reason);
+        }
         break;
 
       case 'session.detached':
@@ -420,11 +455,23 @@ sessionSelect.addEventListener('change', () => {
 // Explicit new session button
 newSessionBtn.addEventListener('click', () => {
   fitAddon.fit();
+  const kind = sessionKindSelect.value === 'gemini' ? 'gemini' : 'powershell';
   sendProtocol({
     type: 'session.create',
+    kind,
     cols: term.cols,
     rows: term.rows,
   });
+});
+
+// Explicit terminate session button
+terminateSessionBtn.addEventListener('click', () => {
+  if (attachedSessionId) {
+    sendProtocol({
+      type: 'session.terminate',
+      sessionId: attachedSessionId,
+    });
+  }
 });
 
 // Explicit disconnect

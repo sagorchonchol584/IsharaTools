@@ -50,17 +50,53 @@
 - **`scripts/build-web.mjs`**: Bundles `web/app.ts` and copies `index.html`, `styles.css`, and `xterm.css` into `public/`.
 - **`src/server/lanterm-server.ts`**: Serves `public/` via `express.static` with `Content-Security-Policy` (`default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:`).
 
+## Phase 4: Persistent Sessions & Gemini CLI Support
+
+### Architecture (`src/session-manager.ts`)
+
+- **`SessionManager`**: Separates PTY lifetime from WebSocket connection lifetime:
+  - Generates unguessable 24-byte `base64url` session IDs (`SessionManager.generateSessionId()`).
+  - Enforces per-session authorization (`ownerPrincipal` checked on `listSessions`, `getSession`, `attachClient`, `writeInput`, `resizeSession`, and `terminateSession`; unauthorized access throws `SessionAccessDeniedError`).
+  - Maintains a bounded in-memory `ScrollbackBuffer` (`128 KiB` default) per session and returns it on `session.attach` (`history`) so reconnecting clients see recent output.
+  - Enforces a **single-controller + readonly-observer** model: only `controllerClientId` may send `terminal.input` or `terminal.resize`; readonly observers receive output and status updates, and attempts to write/resize throw `ReadonlyObserverError`. If a new authorized controller attaches (e.g., after a browser refresh), the previous controller is notified via `session.role_changed`.
+  - Supports `kind: 'gemini'` by spawning a managed interactive PowerShell PTY and launching `gemini` via PTY stdin without bypassing Gemini CLI's own permission, confirmation, or sandbox prompts. Independently launched external `gemini` processes cannot be attached retroactively.
+  - Persists only safe session metadata (`id`, `pid`, `kind`, `label`, `ownerPrincipal`, `cwd`, `cols`, `rows`, `status`, timestamps) to `data/sessions.json` (no tokens, no terminal output).
+
+### Process Boundary & Windows Lifecycle
+
+| Event | PowerShell / Gemini PTY Behavior | Recovery Behavior |
+| --- | --- | --- |
+| **Browser disconnect / refresh** | Continues running unaffected | Reconnect & `session.attach` restores bounded scrollback and resumes control |
+| **Web-server restart** | Terminates (PTYs are child processes of the Node.js server in the current single-host design) | Safe metadata in `data/sessions.json` records prior sessions; a future separate `terminal-host` daemon over a Windows Named Pipe (`\\.\pipe\lanterm-host`) would allow PTYs to survive web-server restarts |
+| **Windows user logoff** | Terminates all user-session ConPTY/PowerShell/Gemini processes | User must log back in and start new sessions |
+| **Full PC shutdown / reboot** | Terminates all processes; **no process survives a Windows reboot** | Start LANTerm after boot and create new sessions |
+
+## Phase 5: CLI Packaging & Final Verification
+
+- **`src/cli/config.ts`**: Manages `config.json` in `LANTERM_HOME` (defaults to `%USERPROFILE%\.lanterm`), storing only `scrypt` hashes and enforcing localhost-by-default.
+- **`src/cli/pid-manager.ts`**: Manages `lanterm.pid` lock files and verifies `node.exe` process identity on Windows before sending `SIGTERM` in `lanterm stop`.
+- **`src/bin/lanterm.ts`**: Implements `init`, `start` (foreground + `--background`), `stop`, `status`, `sessions`, `config`, `--help`, `--version`, and `--qr` (base URL only, never tokens).
+- **`package.json`**: Configured `bin`, `files`, `engines`, `license` (`MIT`), and `prepack`.
+
 ## Test Results
 
-Executed `npm run typecheck`, `npm run build`, and `npm test` on Windows 11 with Node.js `v24.19.0`:
+Executed `npm run typecheck`, `npm run build`, `npm test`, `npm audit`, and `npm pack --dry-run` on Windows 11 with Node.js `v24.19.0`:
 
-- `npm run typecheck` (`tsc --noEmit && tsc -p tsconfig.web.json --noEmit`): **Passed** (exit code 0)
-- `npm run build` (`tsc && node scripts/build-web.mjs`): **Passed** (exit code 0)
-- `npm test` (`node --import tsx --test --test-force-exit tests/phase1.test.ts tests/phase2.test.ts tests/phase3.test.ts`): **12/12 tests passed** (~4.97s):
-  - **Phase 1 (6/6 passed)**: PTY creation, commands, Unicode/ANSI, interactive prompt, resize, Ctrl+C, exit/errors.
-  - **Phase 2 (5/5 passed)**: Localhost/LAN guardrails, `scrypt` + log redaction, auth/origin rejection, PTY attach/output/disconnect persistence, oversized/schema rejection.
-  - **Phase 3 (1/1 passed)**: Locally bundled `index.html`, `app.js`, `styles.css`, `xterm.css` served with strict CSP, no external CDNs, and no `localStorage` token persistence.
-- **Tests Not Performed in This Environment**: Live interactive UI testing in **Android Chrome** and a **desktop browser** (typing, visual rendering, virtual keyboard resize, touch copy/paste, and live reconnect) could not be performed from this headless CLI session and should be verified manually on target devices.
+- `npm run typecheck`: **Passed** (exit code 0)
+- `npm run build`: **Passed** (exit code 0)
+- `npm test`: **18/18 tests passed** (~5.63s) across `tests/phase1.test.ts` through `tests/phase5.test.ts`:
+  - Phase 1: 6/6 passed
+  - Phase 2: 5/5 passed
+  - Phase 3: 1/1 passed
+  - Phase 4: 2/2 passed
+  - Phase 5: 4/4 passed (`--help`/`--version`, `init` + `config` redaction, full E2E `init -> start --background --qr -> status -> sessions -> stop`, stale PID safety)
+- `npm audit`: **0 vulnerabilities**
+- `npm pack --dry-run`: **Passed** (66 files, 614.1 kB tarball)
+
+### Tests Not Performed in This Environment
+
+- Live interactive UI testing in **Android Chrome** (second device) and a **desktop browser** could not be performed in this headless CLI environment.
+- Live `gemini` CLI binary execution (not installed in `PATH`; verified via a local interactive agent script inside PowerShell PTY).
 
 ## Known Limitations
 

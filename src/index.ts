@@ -1,5 +1,17 @@
 export { TerminalManager, TerminalSession } from './terminal-manager.js';
 export {
+  DEFAULT_SCROLLBACK_BYTES,
+  ReadonlyObserverError,
+  SessionAccessDeniedError,
+  SessionManager,
+  type CreateManagedSessionOptions,
+  type ManagedSessionInfo,
+  type PersistedSessionMetadata,
+  type SessionAttachMode,
+  type SessionKind,
+  type SessionManagerOptions,
+} from './session-manager.js';
+export {
   InvalidDimensionsError,
   SessionNotFoundError,
   SessionNotRunningError,

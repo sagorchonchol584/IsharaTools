@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -5,6 +6,7 @@ import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
 import express, { type Express, type Request, type Response } from 'express';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
+import { SessionManager, type SessionAttachMode } from '../session-manager.js';
 import { TerminalManager, TerminalSession } from '../terminal-manager.js';
 import { TerminalError, type TerminalExitEvent } from '../types.js';
 import { AuthRateLimiter, generateAccessToken, hashSecret, verifySecret } from './auth.js';
@@ -25,11 +27,14 @@ export interface TlsCredentials {
 
 export interface LanTermServerOptions {
   terminalManager?: TerminalManager;
+  sessionManager?: SessionManager;
   port?: number;
   lanMode?: boolean;
   host?: string;
   /** Pre-hashed scrypt credential (`scrypt$<salt>$<hash>`). If omitted, a random token is generated. */
   tokenHash?: string;
+  /** Optional map of principalId -> scrypt hash for multi-user per-session authorization. */
+  principalHashes?: Record<string, string>;
   /** Explicit list of allowed WebSocket Origin values (e.g. `https://192.168.1.50:8443`). */
   allowedOrigins?: string[];
   /** TLS certificate & key. Mandatory when `lanMode` is `true`. */
@@ -56,6 +61,8 @@ export interface LanTermServerStartResult {
 }
 
 interface ClientContext {
+  clientId: string;
+  principalId: string;
   ws: WebSocket;
   remoteIp: string;
   authenticated: boolean;
@@ -69,6 +76,7 @@ interface ClientContext {
 
 export class LanTermServer {
   public readonly terminalManager: TerminalManager;
+  public readonly sessionManager: SessionManager;
   private readonly app: Express;
   private readonly lanMode: boolean;
   private readonly configuredHost?: string;
@@ -84,7 +92,7 @@ export class LanTermServer {
   private readonly logger: Logger;
   private readonly authRateLimiter = new AuthRateLimiter();
 
-  private readonly tokenHash: string;
+  private readonly principalHashes: Map<string, string>;
   private readonly generatedToken?: string;
 
   private httpServer: http.Server | https.Server | null = null;
@@ -96,7 +104,13 @@ export class LanTermServer {
   private boundPort = 0;
 
   constructor(options: LanTermServerOptions = {}) {
-    this.terminalManager = options.terminalManager ?? new TerminalManager();
+    if (options.sessionManager) {
+      this.sessionManager = options.sessionManager;
+      this.terminalManager = options.sessionManager.terminalManager;
+    } else {
+      this.terminalManager = options.terminalManager ?? new TerminalManager();
+      this.sessionManager = new SessionManager({ terminalManager: this.terminalManager });
+    }
     this.lanMode = options.lanMode ?? false;
     this.configuredHost = options.host;
     this.configuredPort = options.port ?? (this.lanMode ? 8443 : 3000);
@@ -116,12 +130,17 @@ export class LanTermServer {
       );
     }
 
-    if (options.tokenHash) {
-      this.tokenHash = options.tokenHash;
+    this.principalHashes = new Map<string, string>();
+    if (options.principalHashes && Object.keys(options.principalHashes).length > 0) {
+      for (const [principalId, hash] of Object.entries(options.principalHashes)) {
+        this.principalHashes.set(principalId, hash);
+      }
+    } else if (options.tokenHash) {
+      this.principalHashes.set('default', options.tokenHash);
     } else {
       const token = generateAccessToken(32);
       this.generatedToken = token;
-      this.tokenHash = hashSecret(token);
+      this.principalHashes.set('default', hashSecret(token));
       this.logger.registerSecret(token);
     }
 
@@ -234,7 +253,7 @@ export class LanTermServer {
     }
 
     if (options.terminateSessions) {
-      await this.terminalManager.terminateAll();
+      await this.sessionManager.terminateAll();
     }
 
     this.logger.info('Server stopped');
@@ -353,6 +372,8 @@ export class LanTermServer {
   private handleConnection(ws: WebSocket, req: http.IncomingMessage): void {
     const remoteIp = req.socket.remoteAddress ?? 'unknown';
     const ctx: ClientContext = {
+      clientId: randomUUID(),
+      principalId: 'default',
       ws,
       remoteIp,
       authenticated: false,
@@ -381,13 +402,15 @@ export class LanTermServer {
     const authHeader = req.headers.authorization;
     if (authHeader) {
       const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-      if (match && verifySecret(match[1], this.tokenHash)) {
+      const principalId = match ? this.authenticateToken(match[1]) : null;
+      if (principalId) {
         this.authRateLimiter.recordSuccess(remoteIp);
         ctx.authenticated = true;
+        ctx.principalId = principalId;
         this.send(ws, {
           v: PROTOCOL_VERSION,
           type: 'auth.ok',
-          sessionCount: this.terminalManager.list().length,
+          sessionCount: this.sessionManager.listSessions(principalId).length,
         });
       } else {
         this.authRateLimiter.recordFailure(remoteIp);
@@ -447,7 +470,8 @@ export class LanTermServer {
         return;
       }
 
-      if (!verifySecret(msg.token, this.tokenHash)) {
+      const principalId = this.authenticateToken(msg.token);
+      if (!principalId) {
         this.authRateLimiter.recordFailure(ctx.remoteIp);
         this.logger.warn('Failed WebSocket authentication attempt', { remoteIp: ctx.remoteIp });
         this.sendError(ctx.ws, 'AUTH_FAILED', 'Invalid authentication token.');
@@ -457,6 +481,7 @@ export class LanTermServer {
 
       this.authRateLimiter.recordSuccess(ctx.remoteIp);
       ctx.authenticated = true;
+      ctx.principalId = principalId;
       if (ctx.authTimer) {
         clearTimeout(ctx.authTimer);
         ctx.authTimer = null;
@@ -464,7 +489,7 @@ export class LanTermServer {
       this.send(ctx.ws, {
         v: PROTOCOL_VERSION,
         type: 'auth.ok',
-        sessionCount: this.terminalManager.list().length,
+        sessionCount: this.sessionManager.listSessions(principalId).length,
       });
       return;
     }
@@ -474,7 +499,7 @@ export class LanTermServer {
         this.send(ctx.ws, {
           v: PROTOCOL_VERSION,
           type: 'auth.ok',
-          sessionCount: this.terminalManager.list().length,
+          sessionCount: this.sessionManager.listSessions(ctx.principalId).length,
         });
         break;
 
@@ -486,18 +511,21 @@ export class LanTermServer {
         this.send(ctx.ws, {
           v: PROTOCOL_VERSION,
           type: 'session.list',
-          sessions: this.terminalManager.list().map(serializeSessionInfo),
+          sessions: this.sessionManager.listSessions(ctx.principalId).map(serializeSessionInfo),
         });
         break;
 
       case 'session.create': {
         try {
-          const session = this.terminalManager.create({
+          const info = this.sessionManager.createSession({
+            kind: msg.kind,
+            label: msg.label,
+            ownerPrincipal: ctx.principalId,
             cols: msg.cols,
             rows: msg.rows,
             cwd: msg.cwd,
           });
-          this.attachClientToSession(ctx, session);
+          this.attachClientToSession(ctx, info.id, 'controller');
         } catch (err) {
           this.handleTerminalError(ctx.ws, err);
         }
@@ -505,12 +533,11 @@ export class LanTermServer {
       }
 
       case 'session.attach': {
-        const session = this.terminalManager.get(msg.sessionId);
-        if (!session) {
-          this.sendError(ctx.ws, 'SESSION_NOT_FOUND', `Session not found: ${msg.sessionId}`);
-          return;
+        try {
+          this.attachClientToSession(ctx, msg.sessionId, msg.mode ?? 'controller');
+        } catch (err) {
+          this.handleTerminalError(ctx.ws, err);
         }
-        this.attachClientToSession(ctx, session);
         break;
       }
 
@@ -530,8 +557,8 @@ export class LanTermServer {
       }
 
       case 'session.terminate': {
-        void this.terminalManager
-          .terminate(msg.sessionId)
+        void this.sessionManager
+          .terminateSession(msg.sessionId, ctx.principalId)
           .catch((err) => this.handleTerminalError(ctx.ws, err));
         break;
       }
@@ -542,7 +569,7 @@ export class LanTermServer {
           return;
         }
         try {
-          this.terminalManager.write(msg.sessionId, msg.data);
+          this.sessionManager.writeInput(msg.sessionId, ctx.clientId, ctx.principalId, msg.data);
         } catch (err) {
           this.handleTerminalError(ctx.ws, err);
         }
@@ -555,15 +582,18 @@ export class LanTermServer {
           return;
         }
         try {
-          this.terminalManager.resize(msg.sessionId, msg.cols, msg.rows);
-          const session = this.terminalManager.get(msg.sessionId);
-          if (session) {
-            this.send(ctx.ws, {
-              v: PROTOCOL_VERSION,
-              type: 'session.status',
-              session: serializeSessionInfo(session.getInfo()),
-            });
-          }
+          const info = this.sessionManager.resizeSession(
+            msg.sessionId,
+            ctx.clientId,
+            ctx.principalId,
+            msg.cols,
+            msg.rows
+          );
+          this.send(ctx.ws, {
+            v: PROTOCOL_VERSION,
+            type: 'session.status',
+            session: serializeSessionInfo(info),
+          });
         } catch (err) {
           this.handleTerminalError(ctx.ws, err);
         }
@@ -572,8 +602,42 @@ export class LanTermServer {
     }
   }
 
-  private attachClientToSession(ctx: ClientContext, session: TerminalSession): void {
+  private authenticateToken(token: string): string | null {
+    for (const [principalId, hash] of this.principalHashes.entries()) {
+      if (verifySecret(token, hash)) {
+        return principalId;
+      }
+    }
+    return null;
+  }
+
+  private attachClientToSession(
+    ctx: ClientContext,
+    sessionId: string,
+    mode: SessionAttachMode
+  ): void {
     this.detachClientFromSession(ctx);
+
+    const { session, info, history, role, previousControllerId } = this.sessionManager.attachClient(
+      sessionId,
+      ctx.clientId,
+      ctx.principalId,
+      mode
+    );
+
+    if (previousControllerId) {
+      for (const other of this.contexts.values()) {
+        if (other.clientId === previousControllerId && other.attachedSessionId === sessionId) {
+          this.send(other.ws, {
+            v: PROTOCOL_VERSION,
+            type: 'session.role_changed',
+            sessionId,
+            role: 'observer',
+            reason: 'Another authorized client took controller role.',
+          });
+        }
+      }
+    }
 
     const onData = (data: string): void => {
       this.send(ctx.ws, {
@@ -614,11 +678,16 @@ export class LanTermServer {
     this.send(ctx.ws, {
       v: PROTOCOL_VERSION,
       type: 'session.attached',
-      session: serializeSessionInfo(session.getInfo()),
+      session: serializeSessionInfo(info),
+      role,
+      history,
     });
   }
 
   private detachClientFromSession(ctx: ClientContext): void {
+    if (ctx.attachedSessionId) {
+      this.sessionManager.detachClient(ctx.attachedSessionId, ctx.clientId);
+    }
     if (ctx.detachHandlers) {
       ctx.detachHandlers();
       ctx.detachHandlers = null;
@@ -655,7 +724,15 @@ export class LanTermServer {
 
   private handleTerminalError(ws: WebSocket, err: unknown): void {
     if (err instanceof TerminalError) {
-      this.sendError(ws, err.name, err.message);
+      const codeMap: Record<string, string> = {
+        SessionNotFoundError: 'SESSION_NOT_FOUND',
+        SessionAccessDeniedError: 'SESSION_ACCESS_DENIED',
+        ReadonlyObserverError: 'READONLY_OBSERVER',
+        SessionNotRunningError: 'SESSION_NOT_RUNNING',
+        SessionStartupError: 'SESSION_STARTUP_ERROR',
+        InvalidDimensionsError: 'INVALID_DIMENSIONS',
+      };
+      this.sendError(ws, codeMap[err.name] ?? err.name, err.message);
     } else if (err instanceof Error) {
       this.sendError(ws, 'TERMINAL_ERROR', err.message);
     } else {

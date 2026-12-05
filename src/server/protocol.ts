@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ManagedSessionInfo, SessionAttachMode, SessionKind } from '../session-manager.js';
 import type { TerminalSessionInfo } from '../types.js';
 
 export const PROTOCOL_VERSION = 1 as const;
@@ -22,6 +23,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     v: z.literal(PROTOCOL_VERSION),
     type: z.literal('session.create'),
+    kind: z.enum(['powershell', 'gemini']).optional(),
+    label: z.string().min(1).max(64).optional(),
     cols: z.number().int().min(1).max(500).optional(),
     rows: z.number().int().min(1).max(500).optional(),
     cwd: z.string().min(1).max(512).optional(),
@@ -30,6 +33,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     v: z.literal(PROTOCOL_VERSION),
     type: z.literal('session.attach'),
     sessionId: sessionIdSchema,
+    mode: z.enum(['controller', 'observer']).optional(),
   }),
   z.object({
     v: z.literal(PROTOCOL_VERSION),
@@ -75,14 +79,31 @@ export interface SerializedSessionInfo {
   exitCode?: number;
   signal?: number;
   error?: string;
+  kind?: SessionKind;
+  label?: string;
+  hasController?: boolean;
+  observerCount?: number;
 }
 
 export type ServerMessage =
   | { v: typeof PROTOCOL_VERSION; type: 'auth.required' }
   | { v: typeof PROTOCOL_VERSION; type: 'auth.ok'; sessionCount: number }
   | { v: typeof PROTOCOL_VERSION; type: 'session.list'; sessions: SerializedSessionInfo[] }
-  | { v: typeof PROTOCOL_VERSION; type: 'session.attached'; session: SerializedSessionInfo }
+  | {
+      v: typeof PROTOCOL_VERSION;
+      type: 'session.attached';
+      session: SerializedSessionInfo;
+      role: SessionAttachMode;
+      history?: string;
+    }
   | { v: typeof PROTOCOL_VERSION; type: 'session.detached'; sessionId: string }
+  | {
+      v: typeof PROTOCOL_VERSION;
+      type: 'session.role_changed';
+      sessionId: string;
+      role: SessionAttachMode;
+      reason: string;
+    }
   | {
       v: typeof PROTOCOL_VERSION;
       type: 'session.status';
@@ -93,8 +114,10 @@ export type ServerMessage =
   | { v: typeof PROTOCOL_VERSION; type: 'error'; code: string; message: string }
   | { v: typeof PROTOCOL_VERSION; type: 'pong' };
 
-export function serializeSessionInfo(info: TerminalSessionInfo): SerializedSessionInfo {
-  return {
+export function serializeSessionInfo(
+  info: TerminalSessionInfo | ManagedSessionInfo
+): SerializedSessionInfo {
+  const base: SerializedSessionInfo = {
     id: info.id,
     pid: info.pid,
     shell: info.shell,
@@ -108,6 +131,13 @@ export function serializeSessionInfo(info: TerminalSessionInfo): SerializedSessi
     signal: info.signal,
     error: info.error,
   };
+  if ('kind' in info) {
+    base.kind = info.kind;
+    base.label = info.label;
+    base.hasController = info.controllerClientId !== null;
+    base.observerCount = info.observerCount;
+  }
+  return base;
 }
 
 export type ParseResult =

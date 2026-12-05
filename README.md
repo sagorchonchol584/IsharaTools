@@ -1,9 +1,22 @@
-# LANTerm (Phases 1–3: Core Engine, Secure WebSocket Server & Mobile UI)
+# LANTerm (Phases 1–5: Installable Windows CLI & Self-Hosted LAN Terminal)
 
-LANTerm is a self-hosted remote terminal for Windows 11.
-- **Phase 1**: Local PowerShell PTY engine (`TerminalManager` + `node-pty` / Windows ConPTY).
-- **Phase 2**: Authenticated, opt-in LAN Express + WebSocket server (`LanTermServer`) connected to `TerminalManager`.
-- **Phase 3**: Mobile-first dark `xterm.js` browser interface (`web/` bundled locally into `public/` with zero external CDNs).
+LANTerm is a self-hosted, authenticated LAN remote terminal for Windows 11.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser["Android Chrome / Desktop Browser\n(xterm.js + FitAddon + Unicode11)"]
+  Server["LanTermServer\n(Express HTTPS + WSS + Origin/Auth/Rate Guard)"]
+  Sessions["SessionManager\n(Unguessable IDs, Scrollback, Authz, Controller/Observer)"]
+  PTY["TerminalManager\n(node-pty + Windows ConPTY)"]
+  Shell["powershell.exe / Gemini CLI\n(Current Windows User, No Admin)"]
+
+  Browser <-->|"HTTPS (Static UI) + WSS (v=1 JSON)"| Server
+  Server <-->|"Attach / Input / Output / Resize"| Sessions
+  Sessions <-->|"PTY Stream + Lifecycle"| PTY
+  PTY <-->|"ConPTY"| Shell
+```
 
 ## Project Structure
 
@@ -46,12 +59,44 @@ npm run typecheck
 npm run build
 ```
 
-## Running Phase 1 (Local Interactive CLI)
+## Installation, Upgrade & Uninstall (Local / Windows 11)
 
 ```powershell
-npm run cli
-# or compiled:
-npm start
+# Build and link globally on Windows 11 (without publishing)
+npm install
+npm run build
+npm link
+
+# Verify CLI
+lanterm --version
+lanterm --help
+
+# Upgrade from local source
+git pull
+npm install
+npm run build
+
+# Uninstall global link
+npm unlink -g lanterm
+```
+
+## CLI Commands (`lanterm`)
+
+```powershell
+# First-run setup (localhost-only by default, generates random token, stores scrypt hash)
+lanterm init
+
+# Start in foreground (default)
+lanterm start
+
+# Start in background with PID lock and terminal QR code (URL only, no token)
+lanterm start --background --qr
+
+# Check status, persisted sessions, config (redacted), or stop background server
+lanterm status
+lanterm sessions
+lanterm config --show
+lanterm stop
 ```
 
 ## Running Phase 2 (Secure Communication Server)
@@ -123,7 +168,15 @@ npm test
 npm run test:phase1
 npm run test:phase2
 npm run test:phase3
+npm run test:phase4
 ```
+
+## Persistent Sessions & Gemini CLI (Phase 4)
+
+- **Separated Lifetimes**: `SessionManager` decouples PowerShell/Gemini PTY lifetimes from WebSocket/browser connections. Closing or refreshing the browser does not stop the running session.
+- **History Restore**: Re-attaching restores a bounded in-memory scrollback buffer (`128 KiB` default) so you can see recent output and pending approval prompts.
+- **Gemini CLI Support**: Select **Gemini CLI** in the UI (or send `kind: 'gemini'`) to launch `gemini` inside a managed PowerShell PTY. All Gemini CLI interactive prompts, confirmations, and sandbox controls are preserved.
+- **Multi-Client Safety**: Each session allows one active `controller` (who can type and resize) and optional `observer` clients (read-only output). Only the session's owning principal can list, attach, write, resize, or terminate it.
 
 ## Browser UI Features (Phase 3)
 

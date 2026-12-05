@@ -23,8 +23,15 @@
           <select id="session-select" aria-label="Terminal Session" disabled>
             <option value="">No session</option>
           </select>
-          <button id="new-session-btn" type="button" class="btn btn-secondary" disabled title="New PowerShell session">
+          <select id="session-kind-select" aria-label="New Session Type" disabled>
+            <option value="powershell">PowerShell</option>
+            <option value="gemini">Gemini CLI</option>
+          </select>
+          <button id="new-session-btn" type="button" class="btn btn-secondary" disabled title="New session">
             + New
+          </button>
+          <button id="terminate-session-btn" type="button" class="btn btn-danger" disabled title="Terminate selected session">
+            Kill
           </button>
           <button id="disconnect-btn" type="button" class="btn btn-danger" hidden>
             Disconnect

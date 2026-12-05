@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { TerminalManager } from '../terminal-manager.js';
+import { SessionManager } from '../session-manager.js';
 import { LanTermServer } from './lanterm-server.js';
 import { listPrivateLanInterfaces } from './network-guard.js';
 
@@ -78,11 +78,17 @@ async function main(): Promise<void> {
     };
   }
 
-  const terminalManager = new TerminalManager();
-  const initialSession = terminalManager.create({ cols: 100, rows: 30 });
+  const sessionManager = new SessionManager({
+    metadataPath: path.resolve(process.cwd(), 'data', 'sessions.json'),
+  });
+  const initialSession = sessionManager.createSession({
+    kind: 'powershell',
+    cols: 100,
+    rows: 30,
+  });
 
   const server = new LanTermServer({
-    terminalManager,
+    sessionManager,
     lanMode: flags.lanMode,
     host: flags.host,
     port: flags.port,
